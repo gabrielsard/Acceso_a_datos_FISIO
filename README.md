@@ -1,79 +1,38 @@
-# Fisiofino
+## Vídeo demostratiu
 
-Aplicació Java (Maven) amb PostgreSQL. Les bases de dades s'executen amb Docker.
 
-## Posada en marxa
 
-1. Copia les plantilles i posa-hi la teva contrasenya (la mateixa als dos fitxers):
+---
 
-   ```bash
-   cp .env.example .env
-   cp conn.properties.example conn.properties
-   ```
+## Proposta de millora del model relacional (Apartat complementari)
 
-2. Arrenca les bases de dades (cal tenir Docker Desktop en marxa):
+En desenvolupar l'aplicació i analitzar l'estructura de la base de dades (`patient`, `disease` i `patient_disease`) respecte a les dades que ens arriben del fitxer `pacientes_bluebutton.xml`, he detectat diverses limitacions que es podrien millorar en una versió futura del sistema:
 
-   ```bash
-   docker compose up -d
-   ```
+### 1. Normalització dels tractaments i medicacions (relació 1:N)
+* **Situació actual:** A la taula `patient_disease`, el camp `treatment` és de tipus `TEXT` i guarda totes les medicacions d'una malaltia juntes separades per punt i coma (per exemple, al cas de l'asma: `"Budesonida inhalada 200 mcg, Cada 12 h; Salbutamol inhalado 100 mcg, A demanda"`). Això trenca la primera forma normal (1FN) perquè s'estan emmagatzemant diversos valors en una mateixa columna.
+* **Millora proposada:** Separar els tractaments en una nova taula `treatment` relacionada amb `patient_disease` mitjançant la clau forana `id_diagnosis`. D'aquesta manera, cada medicació (`medication`), dosi (`dose` i `unit`) i freqüència (`frequency`) tindria la seva pròpia fila, permetent filtrar pacients per medicament o modificar una dosi sense haver de reescriure tota la cadena de text.
 
-3. Executa els tests:
+### 2. Control d'estats i duplicats directament des de PostgreSQL
+* **Situació actual:** Actualment, el control per no repetir la mateixa malaltia amb el mateix estat a un pacient es fa des de Java amb el mètode `findMalaltiaPacient(...)`, i la columna `status` és un `VARCHAR(50)` obert on es podria escriure qualsevol text per error.
+* **Millora proposada:** Afegir una restricció `CHECK` a la columna `status` perquè només accepti els valors vàlids del sistema (`'Activo'`, `'Controlado'`, `'Resuelto'`) i definir una restricció `UNIQUE (id_patient, snomed_code, status)` a `patient_disease` perquè sigui la mateixa base de dades qui garanteixi la integritat de les dades encara que s'insereixin registres des de fora de l'aplicació Java.
 
-   ```bash
-   mvn test
-   ```
+### 3. Gestió d'al·lèrgies i dades clíniques del XML que ara es descarten
+* **Situació actual:** El fitxer `pacientes_bluebutton.xml` segueix l'estàndard clínic CDA / Blue Button, però la nostra base de dades només recull les dades bàsiques de filiació i la llista de problemes (`<problem>`).
+* **Millora proposada:** Ampliar l'esquema relacional amb una taula `allergy` (i la seva taula intermèdia `patient_allergy`) i afegir camps d'auditoria a `patient_disease` com `updated_at TIMESTAMP` per saber en quina data i hora un fisioterapeuta ha canviat l'estat d'una patologia de `'Activo'` a `'Resuelto'`.
 
-## Què hi ha
+### Proposta de DDL amb les millores aplicades
 
-| Fitxer | Per a què serveix | Es puja al repositori? |
-|---|---|---|
-| `docker-compose.yml` | Crea dos PostgreSQL amb les taules de `schema.sql` | Sí |
-| `.env` | Usuari i contrasenya de la BD de l'app (el llegeix Docker) | **No** |
-| `conn.properties` | Connexió de l'aplicació (el llegeix el programa) | **No** |
-| `conn.test.properties` | Connexió dels tests (dades públiques) | Sí |
-| `*.example` | Plantilles sense contrasenya | Sí |
+**sql**
+ALTER TABLE patient_disease
+    ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    ADD CONSTRAINT chk_status CHECK (status IN ('Activo', 'Controlado', 'Resuelto')),
+    ADD CONSTRAINT uq_patient_disease_status UNIQUE (id_patient, snomed_code, status);
 
-| BD | Port | Per a qui |
-|---|---|---|
-| `fisiofino_app` | 5432 | L'aplicació |
-| `fisiofino_test` | 5433 | Els tests (els tests la buiden, mai la de l'app) |
-
-## Compte
-
-- La contrasenya del `.env` i la del `conn.properties` han de ser **iguals**.
-- Executa l'aplicació des de l'**arrel del projecte**: és on busca `conn.properties`.
-- **Mai** pugis al repositori `.env` ni `conn.properties`.
-- Les taules es creen només la primera vegada. Si canvies `schema.sql` o la contrasenya,
-  recrea la BD de l'app (**esborra les dades**):
-
-  ```bash
-  docker compose down -v
-  docker compose up -d
-  ```
-
-## Agafar un commit del repositori del professor
-
-Sense fer `pull` i sense perdre els teus canvis:
-
-1. Desa la teva feina (`git commit`) o guarda-la temporalment (`git stash`), perquè
-   no hi hagi canvis pendents.
-2. Afegeix el repositori del professor (només la primera vegada):
-
-   ```bash
-   git remote add profe https://github.com/pau-lopez-itic/dam2-fisiofino
-   ```
-
-3. Baixa els commits (això no toca els teus fitxers) i agafa el que t'indiqui el professor:
-
-   ```bash
-   git fetch profe
-   git cherry-pick <hash>
-   ```
-
-4. Si hi ha conflictes, resol-los com sempre, fes `git add` dels fitxers i continua:
-
-   ```bash
-   git cherry-pick --continue
-   ```
-
-   Per cancel·lar-ho tot i tornar a l'estat anterior: `git cherry-pick --abort`.
+CREATE TABLE IF NOT EXISTS treatment (
+    id_treatment SERIAL PRIMARY KEY,
+    id_diagnosis INTEGER      NOT NULL REFERENCES patient_disease(id_diagnosis) ON DELETE CASCADE,
+    medication   VARCHAR(150) NOT NULL,
+    dose_value   VARCHAR(20),
+    dose_unit    VARCHAR(20),
+    frequency    VARCHAR(100)
+);
