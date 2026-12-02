@@ -3,10 +3,26 @@ package com.fisiofino.model;
 public class MalaltiaPacient {
 
     private String dniPacient;
+    private String givenName;
+    private String familyName;
     private String code;
     private String name;
     private String status;
     private String treatment;
+
+    public MalaltiaPacient() {
+    }
+
+    public MalaltiaPacient(String dniPacient, String givenName, String familyName, String code,
+            String name, String status, String treatment) {
+        this.dniPacient = dniPacient;
+        this.givenName = givenName;
+        this.familyName = familyName;
+        this.code = code;
+        this.name = name;
+        this.status = status;
+        this.treatment = treatment;
+    }
 
     public String getDniPacient() {
         return dniPacient;
@@ -14,6 +30,22 @@ public class MalaltiaPacient {
 
     public void setDniPacient(String dniPacient) {
         this.dniPacient = dniPacient;
+    }
+
+    public String getGivenName() {
+        return givenName;
+    }
+
+    public void setGivenName(String givenName) {
+        this.givenName = givenName;
+    }
+
+    public String getFamilyName() {
+        return familyName;
+    }
+
+    public void setFamilyName(String familyName) {
+        this.familyName = familyName;
     }
 
     public String getCode() {
@@ -50,7 +82,10 @@ public class MalaltiaPacient {
 
     @Override
     public String toString() {
-        return "MalaltiaPacient [dniPacient=" + dniPacient + ", code=" + code + ", name=" + name
-                + ", status=" + status + ", treatment=" + treatment + "]";
+        String pacientInfo = (givenName != null || familyName != null)
+                ? ", pacient=" + givenName + " " + familyName
+                : "";
+        return "MalaltiaPacient [dniPacient=" + dniPacient + pacientInfo + ", code=" + code
+                + ", name=" + name + ", status=" + status + ", treatment=" + treatment + "]";
     }
 }

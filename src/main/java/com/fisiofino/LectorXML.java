@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,6 +33,13 @@ public class LectorXML {
     static Pacient p;
 
     static MalaltiaPacient mp;
+
+    private static String medName;
+    private static String doseVal;
+    private static String doseUnit;
+    private static String freq;
+
+    private static final DateTimeFormatter FORMAT_DATA = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     public static List<Pacient> llegirPacients(Path entradaXML) throws IOException, ParserConfigurationException, SAXException {
             Document doc = obtenirDocument(entradaXML);
@@ -83,30 +92,89 @@ public class LectorXML {
         // Cas base 1: només tractem elements; els nodes de text de la indentació s'ignoren
         if (node.getNodeType() != Node.ELEMENT_NODE) return;
 
+        String nomNode = node.getNodeName();
+
         // Afegim els atributs de l'element (p. ex. id), sigui quin sigui el seu nom
         NamedNodeMap atributs = node.getAttributes();
         for (int i = 0; i < atributs.getLength(); i++) {
             Node at = atributs.item(i);
-            if (node.getNodeName().equals("telecom")) {
-/* AQUÍ TENIU UN EXEMPLE DE COM EXTREURE INFORMACIÓ D'ATRIBUTS
-                 if (at.getTextContent().contains("tel")) {
-                    p.setTelefon(at.getTextContent().substring(4));
+            String nomAtribut = at.getNodeName();
+            String valorAtribut = at.getTextContent().trim();
+
+            if (p != null) {
+                if (nomNode.equals("telecom") && nomAtribut.equals("value")) {
+                    if (valorAtribut.startsWith("tel:")) {
+                        p.setTelephone(valorAtribut.substring(4));
+                    } else if (valorAtribut.startsWith("mailto:")) {
+                        p.setEmail(valorAtribut.substring(7));
+                    }
+                } else if (nomNode.equals("administrativeGenderCode") && nomAtribut.equals("code")) {
+                    p.setGender(valorAtribut);
+                } else if (nomNode.equals("birthTime") && nomAtribut.equals("value")) {
+                    p.setBirthDate(LocalDate.parse(valorAtribut, FORMAT_DATA));
                 }
-                if (at.getTextContent().contains("mailto")) {
-                    p.setMail(at.getTextContent().substring(7));
-                } */
             }
-            /******************** HAS DE COMPLETAR EL CODI ***************/
+
+            if (mp != null) {
+                if (nomNode.equals("code") && nomAtribut.equals("code")) {
+                    mp.setCode(valorAtribut);
+                } else if (nomNode.equals("dose")) {
+                    if (nomAtribut.equals("value")) {
+                        doseVal = valorAtribut;
+                    } else if (nomAtribut.equals("unit")) {
+                        doseUnit = valorAtribut;
+                    }
+                }
+            }
         }
  
         // Cas base 2: element fulla (nom, cognoms...) -> mostrem nom i text a la mateixa línia
         if (esFulla(node)) {
-/* AQUÍ TENIU UN EXEMPLE DE COM EXTREURE EL TEXT DELS ELEMENTS
-             if (node.getNodeName().equals("given")) {
-                p.setNom(node.getTextContent());
-            } */
+            String text = node.getTextContent().trim();
+
+            if (p != null) {
+                switch (nomNode) {
+                    case "given":
+                        p.setGivenName(text);
+                        break;
+                    case "family":
+                        p.setFamilyName(text);
+                        break;
+                    case "dni":
+                        p.setDni(text);
+                        break;
+                    case "streetAddressLine":
+                        p.setAddress(text);
+                        break;
+                    case "city":
+                        p.setCity(text);
+                        break;
+                    case "postalCode":
+                        p.setPostalCode(text);
+                        break;
+                    case "country":
+                        p.setCountry(text);
+                        break;
+                }
+            }
+
+            if (mp != null) {
+                switch (nomNode) {
+                    case "code":
+                        mp.setName(text);
+                        break;
+                    case "status":
+                        mp.setStatus(text);
+                        break;
+                    case "medication":
+                        medName = text;
+                        break;
+                    case "frequency":
+                        freq = text;
+                        break;
+                }
+            }
             return;
-        /****************** HAS DE COMPLETAR EL CODI ********************/
         }
 
         // Element pare significa que creem un nou pacient
@@ -116,15 +184,31 @@ public class LectorXML {
 
         if (node.getNodeName().equals("problem")) {
             mp = new MalaltiaPacient();
+            if (p != null) {
+                mp.setDniPacient(p.getDni()); // la informació del pacient <recordTarget> apareix abans dels <problem>
+            }
+        }
 
-           /* DESCOMENTEU SI HO COMENTEU NECESSARI, dependrà de la vostra implementació  
-           mp.setDniPacient(p.getDniNie());  */  // la informació del pacient <recordTarget> apareix abans dels <problem>
+        if (nomNode.equals("treatment")) {
+            medName = "";
+            doseVal = "";
+            doseUnit = "";
+            freq = "";
         }
 
         // Cas recursiu: explorem els fills un nivell més avall
         NodeList fills = node.getChildNodes();
         for (int i = 0; i < fills.getLength(); i++) {
             recorrer(fills.item(i), nivell + 1,pacients,malPacients);
+        }
+
+        if (nomNode.equals("treatment") && mp != null) {
+            String tractamentActual = medName + " " + doseVal + " " + doseUnit + ", " + freq;
+            if (mp.getTreatment() == null || mp.getTreatment().isEmpty()) {
+                mp.setTreatment(tractamentActual);
+            } else {
+                mp.setTreatment(mp.getTreatment() + "; " + tractamentActual);
+            }
         }
 
         if (node.getNodeName().equals("problem")) {

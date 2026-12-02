@@ -12,6 +12,7 @@ import java.time.LocalDate;
 
 public class Pacient {
 
+    private int idPatient;
     private String givenName;
     private String familyName;
     private String dni;
@@ -23,6 +24,34 @@ public class Pacient {
     private String country;
     private String telephone;
     private String email;
+
+    public Pacient() {
+    }
+
+    public Pacient(int idPatient, String givenName, String familyName, String dni, LocalDate birthDate,
+            String gender, String address, String city, String postalCode, String country,
+            String telephone, String email) {
+        this.idPatient = idPatient;
+        this.givenName = givenName;
+        this.familyName = familyName;
+        this.dni = dni;
+        this.birthDate = birthDate;
+        this.gender = gender;
+        this.address = address;
+        this.city = city;
+        this.postalCode = postalCode;
+        this.country = country;
+        this.telephone = telephone;
+        this.email = email;
+    }
+
+    public int getIdPatient() {
+        return idPatient;
+    }
+
+    public void setIdPatient(int idPatient) {
+        this.idPatient = idPatient;
+    }
 
     public String getGivenName() {
         return givenName;
@@ -114,9 +143,9 @@ public class Pacient {
 
     @Override
     public String toString() {
-        return "Pacient [dni=" + dni + ", givenName=" + givenName + ", familyName=" + familyName
-                + ", birthDate=" + birthDate + ", gender=" + gender + ", address=" + address
-                + ", city=" + city + ", postalCode=" + postalCode + ", country=" + country
-                + ", telephone=" + telephone + ", email=" + email + "]";
+        return "Pacient [idPatient=" + idPatient + ", dni=" + dni + ", givenName=" + givenName
+                + ", familyName=" + familyName + ", birthDate=" + birthDate + ", gender=" + gender
+                + ", address=" + address + ", city=" + city + ", postalCode=" + postalCode
+                + ", country=" + country + ", telephone=" + telephone + ", email=" + email + "]";
     }
 }
