@@ -1,5 +1,5 @@
 Vídeo demostrativo:
-
+https://drive.google.com/drive/u/0/folders/1Trsv3byDWJmbPqPj7qxD7QZP5cCqbYKk 
 
 Propuesta de mejora del modelo relacional
 Al desarrollar la aplicación y revisar cómo se guardan los datos en las tablas patient, disease y patient_disease respecto a la información que nos llega del fichero pacientes_bluebutton.xml, he detectado tres aspectos que se podrían mejorar en una próxima versión:
