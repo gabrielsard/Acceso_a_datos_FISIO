@@ -1,38 +1,35 @@
-## Vídeo demostratiu
+Vídeo demostrativo:
 
 
+Propuesta de mejora del modelo relacional
+Al desarrollar la aplicación y revisar cómo se guardan los datos en las tablas patient, disease y patient_disease respecto a la información que nos llega del fichero pacientes_bluebutton.xml, he detectado tres aspectos que se podrían mejorar en una próxima versión:
 
----
+1. Separación de los tratamientos y medicaciones en una tabla propia
+Problema actual: En la tabla patient_disease, el campo treatment guarda todas las medicaciones de una enfermedad juntas en un solo texto separadas por punto y coma (por ejemplo: Budesonida inhalada 200 mcg, Cada 12 h; Salbutamol inhalado 100 mcg, A demanda). Esto incumple la primera forma normal porque tenemos varios valores dentro de una misma columna.
 
-## Proposta de millora del model relacional (Apartat complementari)
+Mejora propuesta: Crear una tabla treatment conectada con patient_disease mediante la clave foránea id_diagnosis. De esta manera cada medicamento, dosis, unidad y frecuencia tendría su propia fila, y se podría consultar o modificar un medicamento concreto sin tener que editar todo el texto.
 
-En desenvolupar l'aplicació i analitzar l'estructura de la base de dades (`patient`, `disease` i `patient_disease`) respecte a les dades que ens arriben del fitxer `pacientes_bluebutton.xml`, he detectat diverses limitacions que es podrien millorar en una versió futura del sistema:
+2. Control de estados y duplicados directamente en PostgreSQL
+Problema actual: Ahora mismo la comprobación para no duplicar una enfermedad con el mismo estado para un paciente la hacemos desde el código Java con el método findMalaltiaPacient, y la columna status acepta cualquier texto porque es un VARCHAR abierto.
 
-### 1. Normalització dels tractaments i medicacions (relació 1:N)
-* **Situació actual:** A la taula `patient_disease`, el camp `treatment` és de tipus `TEXT` i guarda totes les medicacions d'una malaltia juntes separades per punt i coma (per exemple, al cas de l'asma: `"Budesonida inhalada 200 mcg, Cada 12 h; Salbutamol inhalado 100 mcg, A demanda"`). Això trenca la primera forma normal (1FN) perquè s'estan emmagatzemant diversos valors en una mateixa columna.
-* **Millora proposada:** Separar els tractaments en una nova taula `treatment` relacionada amb `patient_disease` mitjançant la clau forana `id_diagnosis`. D'aquesta manera, cada medicació (`medication`), dosi (`dose` i `unit`) i freqüència (`frequency`) tindria la seva pròpia fila, permetent filtrar pacients per medicament o modificar una dosi sense haver de reescriure tota la cadena de text.
+Mejora propuesta: Añadir una restricción CHECK a la columna status para que solo permita los estados válidos (Activo, Controlado y Resuelto) y añadir una restricción UNIQUE sobre id_patient, snomed_code y status en patient_disease. Así la propia base de datos protege los datos aunque alguien haga inserciones directamente desde SQL.
 
-### 2. Control d'estats i duplicats directament des de PostgreSQL
-* **Situació actual:** Actualment, el control per no repetir la mateixa malaltia amb el mateix estat a un pacient es fa des de Java amb el mètode `findMalaltiaPacient(...)`, i la columna `status` és un `VARCHAR(50)` obert on es podria escriure qualsevol text per error.
-* **Millora proposada:** Afegir una restricció `CHECK` a la columna `status` perquè només accepti els valors vàlids del sistema (`'Activo'`, `'Controlado'`, `'Resuelto'`) i definir una restricció `UNIQUE (id_patient, snomed_code, status)` a `patient_disease` perquè sigui la mateixa base de dades qui garanteixi la integritat de les dades encara que s'insereixin registres des de fora de l'aplicació Java.
+3. Registro de fechas de modificación y otros datos del fichero XML
+Problema actual: El fichero pacientes_bluebutton.xml sigue el formato clínico CDA Blue Button, pero en nuestra base de datos solo guardamos los datos personales básicos y los problemas de salud, sin registrar cuándo se realiza cada cambio de estado.
 
-### 3. Gestió d'al·lèrgies i dades clíniques del XML que ara es descarten
-* **Situació actual:** El fitxer `pacientes_bluebutton.xml` segueix l'estàndard clínic CDA / Blue Button, però la nostra base de dades només recull les dades bàsiques de filiació i la llista de problemes (`<problem>`).
-* **Millora proposada:** Ampliar l'esquema relacional amb una taula `allergy` (i la seva taula intermèdia `patient_allergy`) i afegir camps d'auditoria a `patient_disease` com `updated_at TIMESTAMP` per saber en quina data i hora un fisioterapeuta ha canviat l'estat d'una patologia de `'Activo'` a `'Resuelto'`.
+Mejora propuesta: Añadir un campo updated_at de tipo TIMESTAMP a la tabla patient_disease para saber en qué fecha un fisioterapeuta ha cambiado el estado de una enfermedad, y ampliar el esquema con una tabla de alergias para aprovechar más información clínica del historial del paciente.
 
-### Proposta de DDL amb les millores aplicades
-
-**sql**
+Ejemplo de las sentencias SQL para aplicar estas mejoras
 ALTER TABLE patient_disease
-    ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    ADD CONSTRAINT chk_status CHECK (status IN ('Activo', 'Controlado', 'Resuelto')),
-    ADD CONSTRAINT uq_patient_disease_status UNIQUE (id_patient, snomed_code, status);
+ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ADD CONSTRAINT chk_status CHECK (status IN ('Activo', 'Controlado', 'Resuelto')),
+ADD CONSTRAINT uq_patient_disease_status UNIQUE (id_patient, snomed_code, status);
 
 CREATE TABLE IF NOT EXISTS treatment (
-    id_treatment SERIAL PRIMARY KEY,
-    id_diagnosis INTEGER      NOT NULL REFERENCES patient_disease(id_diagnosis) ON DELETE CASCADE,
-    medication   VARCHAR(150) NOT NULL,
-    dose_value   VARCHAR(20),
-    dose_unit    VARCHAR(20),
-    frequency    VARCHAR(100)
+id_treatment SERIAL PRIMARY KEY,
+id_diagnosis INTEGER NOT NULL REFERENCES patient_disease(id_diagnosis) ON DELETE CASCADE,
+medication VARCHAR(150) NOT NULL,
+dose_value VARCHAR(20),
+dose_unit VARCHAR(20),
+frequency VARCHAR(100)
 );
